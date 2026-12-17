@@ -59,6 +59,7 @@ import {
   isAbortError,
   retrieveAttachmentsInParallel,
 } from "../utils/attachments";
+import { parseAddressListHeader } from "../utils/mime";
 import { createProviderFetch } from "../utils/provider-fetch";
 import { isFreshWebhookTimestamp } from "../utils/webhook";
 import {
@@ -940,15 +941,6 @@ const transformMailgunEvent = async ({
     `${Date.now()}@mailgun`;
 
   // Parse from/to addresses (may not be available for all event types)
-  const parseEmailAddress = (emailStr: string): EmailAddress => {
-    if (!emailStr) return { email: "" };
-    const match = emailStr.match(/^(.+?)\s*<(.+?)>$/i);
-    if (match) {
-      return { name: match[1].trim(), email: match[2].trim() };
-    }
-    return { email: emailStr.trim() };
-  };
-
   const fromStr =
     messageHeaders.from ||
     payload.From ||
@@ -972,17 +964,11 @@ const transformMailgunEvent = async ({
     messageHeadersFromEvent["reply-to"] ||
     "";
 
-  const from = parseEmailAddress(fromStr);
-  const to = toStr
-    ? toStr.split(",").map((addr: string) => parseEmailAddress(addr.trim()))
-    : [];
-  const cc = ccStr
-    ? ccStr.split(",").map((addr: string) => parseEmailAddress(addr.trim()))
-    : [];
-  const bcc = bccStr
-    ? bccStr.split(",").map((addr: string) => parseEmailAddress(addr.trim()))
-    : [];
-  const replyTo = replyToStr ? parseEmailAddress(replyToStr) : undefined;
+  const from = parseAddressListHeader(fromStr)[0] ?? { email: "" };
+  const to = parseAddressListHeader(toStr);
+  const cc = parseAddressListHeader(ccStr);
+  const bcc = parseAddressListHeader(bccStr);
+  const replyTo = parseAddressListHeader(replyToStr)[0];
 
   const subject =
     messageHeaders.subject ||
