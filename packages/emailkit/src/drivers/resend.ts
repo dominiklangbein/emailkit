@@ -48,6 +48,7 @@ import type {
 } from "../types";
 import { EmailKitError } from "../types";
 import { bytesToBase64, stringToBase64 } from "../utils/base64";
+import { parseAddressListHeader } from "../utils/mime";
 import { createProviderFetch } from "../utils/provider-fetch";
 import { getHeader, requireRawBody } from "../utils/webhook";
 import {
@@ -110,17 +111,10 @@ const formatEmailAddresses = (
   return [formatEmailAddress(addresses)];
 };
 
-/**
- * Parse email address string into EmailAddress object
- */
-const parseEmailAddress = (emailStr: string): EmailAddress => {
-  if (!emailStr) return { email: "" };
-  const match = emailStr.match(/^(.+?)\s*<(.+?)>$/i);
-  if (match) {
-    return { name: match[1].trim(), email: match[2].trim() };
-  }
-  return { email: emailStr.trim() };
-};
+const parseEmailAddressList = (
+  addresses: string[] | undefined,
+): EmailAddress[] =>
+  (addresses ?? []).flatMap((value) => parseAddressListHeader(value));
 
 /**
  * Resend webhook event payload structure
@@ -684,10 +678,6 @@ const transformInboundEmail = async (
   autoFetchAttachments: boolean,
   signal?: AbortSignal,
 ): Promise<InboundEmailEvent> => {
-  const parseEmailAddressList = (addresses: string[]): EmailAddress[] => {
-    return addresses.map(parseEmailAddress);
-  };
-
   // Determine emailId from webhook data
   const emailId = webhookData.id || webhookData.email_id;
   if (!emailId) {
@@ -747,20 +737,13 @@ const transformInboundEmail = async (
         : attachmentMetadata
       : undefined;
 
-  const from = parseEmailAddress(email.from);
+  const from = parseAddressListHeader(email.from)[0] ?? { email: "" };
   const to = parseEmailAddressList(email.to);
-  const cc =
-    email.cc && email.cc.length > 0
-      ? parseEmailAddressList(email.cc)
-      : undefined;
-  const bcc =
-    email.bcc && email.bcc.length > 0
-      ? parseEmailAddressList(email.bcc)
-      : undefined;
-  const replyAddresses =
-    email.reply_to && email.reply_to.length > 0
-      ? email.reply_to.map((value) => parseEmailAddress(value))
-      : undefined;
+  const parsedCc = parseEmailAddressList(email.cc);
+  const cc = parsedCc.length > 0 ? parsedCc : undefined;
+  const parsedBcc = parseEmailAddressList(email.bcc);
+  const bcc = parsedBcc.length > 0 ? parsedBcc : undefined;
+  const replyAddresses = parseEmailAddressList(email.reply_to);
 
   const headers = email.headers || {};
   const inReplyTo = headers["In-Reply-To"] || headers["in-reply-to"];
@@ -835,18 +818,22 @@ const transformOutboundEvent = (
     "email.unsubscribed": "unsubscribed",
   };
 
+  const parsedFrom = parseAddressListHeader(data.from)[0];
+  const parsedTo = parseEmailAddressList(data.to);
+  const recipient = parsedTo[0]?.email || data.to?.[0] || "";
+
   baseEvent.status = statusMap[eventType] || "sent";
   baseEvent.providerId = data.email_id;
-  baseEvent.recipient = data.to[0] || "";
-  baseEvent.recipientDomain = data.to[0]?.split("@")[1];
+  baseEvent.recipient = recipient;
+  baseEvent.recipientDomain = recipient.split("@")[1];
   baseEvent.eventId = `${data.email_id}:${eventType}:${timestamp}`;
 
   // Extract common fields
-  if (data.from) {
-    baseEvent.from = parseEmailAddress(data.from);
+  if (parsedFrom) {
+    baseEvent.from = parsedFrom;
   }
-  if (data.to && data.to.length > 0) {
-    baseEvent.to = data.to.map(parseEmailAddress);
+  if (parsedTo.length > 0) {
+    baseEvent.to = parsedTo;
   }
   if (data.subject) {
     baseEvent.subject = data.subject;

@@ -242,14 +242,12 @@ const parseSingleAddress = (part: string): EmailAddress | undefined => {
   if (angle) {
     const email = angle[1]!.trim();
     if (!email) return undefined;
-    const name = decodeEncodedWords(
-      trimmed
-        .slice(0, angle.index)
-        .trim()
-        .replace(/^"(.*)"$/s, "$1")
-        .replace(/\\(.)/g, "$1")
-        .trim(),
-    );
+    const rawName = trimmed.slice(0, angle.index).trim();
+    const unquoted =
+      rawName.startsWith('"') && rawName.endsWith('"') && rawName.length >= 2
+        ? rawName.slice(1, -1).replace(/\\(.)/g, "$1")
+        : rawName;
+    const name = decodeEncodedWords(unquoted).trim();
     return { email, ...(name ? { name } : {}) };
   }
 
@@ -266,7 +264,18 @@ export const parseAddressListHeader = (
   let current = "";
   let inQuotes = false;
   let inAngle = false;
+  let escaped = false;
   for (const char of value) {
+    if (escaped) {
+      current += char;
+      escaped = false;
+      continue;
+    }
+    if (inQuotes && char === "\\") {
+      current += char;
+      escaped = true;
+      continue;
+    }
     if (char === '"' && !inAngle) inQuotes = !inQuotes;
     if (!inQuotes) {
       if (char === "<") inAngle = true;

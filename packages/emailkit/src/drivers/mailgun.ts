@@ -968,7 +968,7 @@ const transformMailgunEvent = async ({
   const to = parseAddressListHeader(toStr);
   const cc = parseAddressListHeader(ccStr);
   const bcc = parseAddressListHeader(bccStr);
-  const replyTo = parseAddressListHeader(replyToStr)[0];
+  const replyTo = parseAddressListHeader(replyToStr);
 
   const subject =
     messageHeaders.subject ||
@@ -1138,7 +1138,7 @@ const transformMailgunEvent = async ({
       : [];
 
     const reply = buildReplyContext({
-      addresses: replyTo ? [replyTo] : undefined,
+      addresses: replyTo,
       messageId: inReplyTo,
       references,
     });

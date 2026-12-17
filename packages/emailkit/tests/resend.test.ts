@@ -682,6 +682,92 @@ describe("ResendDriver", () => {
     });
   });
 
+  it("parses bare angle-bracket, quoted and comma-in-name addresses in webhooks", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            object: "email",
+            id: "email_in_1",
+            from: '"Alice S" <alice@example.com>',
+            to: ["<inbox@example.com>", '"Doe, Jane" <jane@example.com>'],
+            cc: ["<cc@example.com>"],
+            bcc: [],
+            reply_to: ["<reply@example.com>"],
+            created_at: "2026-02-22T23:41:12.126Z",
+            subject: "Hello",
+            text: "Body",
+            html: null,
+            headers: {},
+            message_id: "<msg_in_1@example.com>",
+            attachments: [],
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ object: "list", has_more: false, data: [] }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        ),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const driver = ResendDriver({ apiKey: "re_test" });
+    const inbound = await driver.handleWebhook({
+      method: "POST",
+      headers: {},
+      body: {
+        type: "email.received",
+        created_at: "2026-02-22T23:41:12.126Z",
+        data: { email_id: "email_in_1" },
+      },
+    });
+
+    expect(inbound.type).toBe("inbound");
+    if (inbound.type !== "inbound") return;
+    expect(inbound.data.from).toEqual({
+      name: "Alice S",
+      email: "alice@example.com",
+    });
+    expect(inbound.data.to).toEqual([
+      { email: "inbox@example.com" },
+      { name: "Doe, Jane", email: "jane@example.com" },
+    ]);
+    expect(inbound.data.cc).toEqual([{ email: "cc@example.com" }]);
+    expect(inbound.data.reply?.addresses).toEqual([
+      { email: "reply@example.com" },
+    ]);
+
+    const outbound = await driver.handleWebhook({
+      method: "POST",
+      headers: {},
+      body: {
+        type: "email.delivered",
+        created_at: "2026-02-22T23:41:12.126Z",
+        data: {
+          email_id: "email_out_1",
+          from: "<sender@example.com>",
+          to: ["<recipient@example.com>", '"Doe, Jane" <jane@example.com>'],
+          subject: "Hello",
+          created_at: "2026-02-22T23:41:11.894719+00:00",
+        },
+      },
+    });
+
+    expect(outbound.type).toBe("delivered");
+    expect(outbound.data).toMatchObject({
+      recipient: "recipient@example.com",
+      recipientDomain: "example.com",
+      from: { email: "sender@example.com" },
+      to: [
+        { email: "recipient@example.com" },
+        { name: "Doe, Jane", email: "jane@example.com" },
+      ],
+    });
+  });
+
   it("normalizes Resend failed and suppressed webhook events as rejected", async () => {
     const driver = ResendDriver({ apiKey: "re_test" });
 

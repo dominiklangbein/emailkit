@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { buildMimeMessage } from "../src/utils/mime";
+import {
+  buildMimeMessage,
+  formatMimeAddressList,
+  parseAddressListHeader,
+} from "../src/utils/mime";
 
 const baseInput = {
   from: { email: "sender@example.com", name: "Sender" },
@@ -62,5 +66,44 @@ describe("mime utilities", () => {
         },
       }),
     ).toThrow(TypeError);
+  });
+
+  it("parses bare, angle-bracketed, quoted, escaped and encoded address lists", () => {
+    expect(
+      parseAddressListHeader(
+        [
+          "plain@example.com",
+          "<bare-angle@example.com>",
+          '"Alice S" <alice@example.com>',
+          '"Doe, Jane" <jane@example.com>',
+          '"O\\"Connor, Pat" <pat@example.com>',
+          '"A\\\\B, C" <slash@example.com>',
+          "=?UTF-8?B?TcO8bGxlciwgTWF4?= <max@example.com>",
+          "<>",
+          "",
+        ].join(", "),
+      ),
+    ).toEqual([
+      { email: "plain@example.com" },
+      { email: "bare-angle@example.com" },
+      { name: "Alice S", email: "alice@example.com" },
+      { name: "Doe, Jane", email: "jane@example.com" },
+      { name: 'O"Connor, Pat', email: "pat@example.com" },
+      { name: "A\\B, C", email: "slash@example.com" },
+      { name: "Müller, Max", email: "max@example.com" },
+    ]);
+  });
+
+  it("round-trips formatted address lists with quotes, commas and non-ASCII names", () => {
+    const addresses = [
+      { email: "plain@example.com" },
+      { name: "Doe, Jane", email: "jane@example.com" },
+      { name: 'O"Connor, Pat', email: "pat@example.com" },
+      { name: "Müller, Max", email: "max@example.com" },
+    ];
+
+    expect(parseAddressListHeader(formatMimeAddressList(addresses))).toEqual(
+      addresses,
+    );
   });
 });

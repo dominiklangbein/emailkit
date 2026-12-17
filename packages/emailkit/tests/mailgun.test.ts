@@ -1002,7 +1002,7 @@ describe("MailgunDriver webhooks", () => {
     });
   });
 
-  it("parses bare angle, quoted and comma-in-name addresses in inbound headers", async () => {
+  it("parses bare angle, quoted, comma-in-name and multi-address reply headers", async () => {
     const driver = MailgunDriver({ apiKey: "key-test" });
 
     const event = await driver.handleWebhook({
@@ -1010,8 +1010,11 @@ describe("MailgunDriver webhooks", () => {
       headers: {},
       body: {
         timestamp: "1710000000",
-        From: '"Marie S" <marie@stelzhammer.eu>',
-        To: '<max.walk@sourcevise.de>, "Walk, Max" <m@x.de>',
+        From: '"Alice S" <alice@example.com>',
+        To: '<bob@mg.example.com>, "Doe, Jane" <jane@example.com>',
+        Cc: '<cc@example.com>, "Team, Support" <support@example.com>',
+        "Reply-To":
+          '<reply-1@example.com>, "Replies, Sales" <sales@example.com>',
         subject: "Re: Hello",
         "body-plain": "Thanks",
       },
@@ -1020,10 +1023,21 @@ describe("MailgunDriver webhooks", () => {
     expect(event.type).toBe("inbound");
     if (event.type !== "inbound") return;
 
-    expect(event.data.from).toEqual({ name: "Marie S", email: "marie@stelzhammer.eu" });
+    expect(event.data.from).toEqual({
+      name: "Alice S",
+      email: "alice@example.com",
+    });
     expect(event.data.to).toEqual([
-      { email: "max.walk@sourcevise.de" },
-      { name: "Walk, Max", email: "m@x.de" },
+      { email: "bob@mg.example.com" },
+      { name: "Doe, Jane", email: "jane@example.com" },
+    ]);
+    expect(event.data.cc).toEqual([
+      { email: "cc@example.com" },
+      { name: "Team, Support", email: "support@example.com" },
+    ]);
+    expect(event.data.reply?.addresses).toEqual([
+      { email: "reply-1@example.com" },
+      { name: "Replies, Sales", email: "sales@example.com" },
     ]);
   });
 
