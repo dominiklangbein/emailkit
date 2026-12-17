@@ -1002,6 +1002,31 @@ describe("MailgunDriver webhooks", () => {
     });
   });
 
+  it("parses bare angle, quoted and comma-in-name addresses in inbound headers", async () => {
+    const driver = MailgunDriver({ apiKey: "key-test" });
+
+    const event = await driver.handleWebhook({
+      method: "POST",
+      headers: {},
+      body: {
+        timestamp: "1710000000",
+        From: '"Marie S" <marie@stelzhammer.eu>',
+        To: '<max.walk@sourcevise.de>, "Walk, Max" <m@x.de>',
+        subject: "Re: Hello",
+        "body-plain": "Thanks",
+      },
+    });
+
+    expect(event.type).toBe("inbound");
+    if (event.type !== "inbound") return;
+
+    expect(event.data.from).toEqual({ name: "Marie S", email: "marie@stelzhammer.eu" });
+    expect(event.data.to).toEqual([
+      { email: "max.walk@sourcevise.de" },
+      { name: "Walk, Max", email: "m@x.de" },
+    ]);
+  });
+
   it("lazily fetches stored inbound attachments with message-only metadata", async () => {
     const storageUrl =
       "https://storage.mailgun.net/v3/domains/mg.example.com/messages/msg_123";
